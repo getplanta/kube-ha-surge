@@ -1,5 +1,5 @@
 # Image and tooling
-IMG ?= ghcr.io/lhns/ha-surge:latest
+IMG ?= ghcr.io/getplanta/ha-surge:latest
 CONTROLLER_GEN ?= $(shell go env GOPATH)/bin/controller-gen
 CONTROLLER_GEN_VERSION ?= v0.16.5
 ENVTEST ?= $(shell go env GOPATH)/bin/setup-envtest

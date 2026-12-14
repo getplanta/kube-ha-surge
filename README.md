@@ -4,6 +4,10 @@
 [![Release](https://img.shields.io/github/v/release/lhns/kube-ha-surge?sort=semver)](https://github.com/lhns/kube-ha-surge/releases)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 
+> **Fork.** This is Planta's fork of [lhns/kube-ha-surge](https://github.com/lhns/kube-ha-surge).
+> It adds Argo Rollouts support, `--min-ready-seconds` and `webhook.certSource=self`, and
+> publishes images to `ghcr.io/getplanta/ha-surge`. The commands below still name upstream's registry.
+
 > **Make-before-break high availability for single-replica Deployments during node drains** — new pod Ready first, old pod gone second, *without* permanently running two replicas.
 
 ha-surge is a small Kubernetes operator. Opt a workload in, and when its node is

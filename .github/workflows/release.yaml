@@ -25,7 +25,7 @@ permissions:
   contents: read
 
 env:
-  REGISTRY: ghcr.io/lhns
+  REGISTRY: ghcr.io/getplanta
   IMAGE: ha-surge                  # PER-REPO: image name
   BINARY: /manager                 # PER-REPO: entrypoint binary inside the image
   CHART_NAME: ha-surge             # PER-REPO: `name` in Chart.yaml

@@ -33,7 +33,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: manager
-          image: ghcr.io/lhns/ha-surge:latest
+          image: ghcr.io/getplanta/ha-surge:latest
           imagePullPolicy: IfNotPresent
           args:
             - --leader-elect

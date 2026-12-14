@@ -10,7 +10,7 @@ nameOverride: ""
 fullnameOverride: ""
 
 image:
-  repository: ghcr.io/lhns/ha-surge
+  repository: ghcr.io/getplanta/ha-surge
   # tag overrides Chart.appVersion when set.
   tag: ""
   pullPolicy: IfNotPresent
