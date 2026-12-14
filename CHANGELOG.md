@@ -18,6 +18,9 @@ Pinning to an exact version is recommended.
 - **`--min-ready-seconds`** (default 20, Helm `minReadySeconds`): the replacement must
   have been Ready this long before the eviction is allowed, so load balancer health
   checks see it before the old pod goes.
+- **`webhook.certSource=self`** (`--self-signed-cert`): the operator mints and rotates
+  its serving cert and writes the CA into the webhook config. For GitOps renders,
+  where Helm's `lookup` can't reuse a generated cert and cert-manager isn't installed.
 
 ## [0.1.2] — 2026-11-22
 

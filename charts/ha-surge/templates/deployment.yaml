@@ -44,6 +44,12 @@ spec:
             - --webhook-port=9443
             - --webhook-cert-dir=/tmp/k8s-webhook-server/serving-certs
             - --default-enabled={{ .Values.defaultEnabled }}
+            {{- if eq .Values.webhook.certSource "self" }}
+            - --self-signed-cert
+            - --cert-secret={{ include "ha-surge.webhookCertSecretName" . }}
+            - --webhook-config={{ include "ha-surge.fullname" . }}
+            - --webhook-service={{ include "ha-surge.webhookServiceName" . }}
+            {{- end }}
           env:
             - name: POD_NAMESPACE
               valueFrom:

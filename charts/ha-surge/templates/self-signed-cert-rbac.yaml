@@ -1,0 +1,68 @@
+{{- /*
+certSource=self: the operator mints its serving cert into the (chart-shipped,
+empty) Secret and writes the CA into the webhook config's caBundle. Kept apart
+from clusterrole.yaml, which mirrors the controller-gen rules.
+*/ -}}
+{{- if eq .Values.webhook.certSource "self" }}
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ include "ha-surge.fullname" . }}-cert
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "ha-surge.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: [secrets]
+    verbs: [get, list, watch]
+  - apiGroups: [""]
+    resources: [secrets]
+    resourceNames: [{{ include "ha-surge.webhookCertSecretName" . }}]
+    verbs: [update, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ include "ha-surge.fullname" . }}-cert
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "ha-surge.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ include "ha-surge.fullname" . }}-cert
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "ha-surge.serviceAccountName" . }}
+    namespace: {{ .Release.Namespace }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ include "ha-surge.fullname" . }}-cert
+  labels:
+    {{- include "ha-surge.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [admissionregistration.k8s.io]
+    resources: [validatingwebhookconfigurations]
+    verbs: [get, list, watch]
+  - apiGroups: [admissionregistration.k8s.io]
+    resources: [validatingwebhookconfigurations]
+    resourceNames: [{{ include "ha-surge.fullname" . }}]
+    verbs: [update, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ include "ha-surge.fullname" . }}-cert
+  labels:
+    {{- include "ha-surge.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ include "ha-surge.fullname" . }}-cert
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "ha-surge.serviceAccountName" . }}
+    namespace: {{ .Release.Namespace }}
+{{- end }}

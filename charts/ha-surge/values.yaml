@@ -70,6 +70,9 @@ webhook:
   #                            across upgrades via `lookup`, so it does not
   #                            rotate every reconcile) and inject the CA into the
   #                            webhook config's caBundle. Zero external deps.
+  #   self                   — ship the Secret empty; the operator mints and
+  #                            rotates the cert and writes the caBundle itself.
+  #                            For GitOps renders, which can't use `lookup`.
   certSource: cert-manager
 
   # failurePolicy for the eviction webhook. MUST stay Ignore (fail-open): a

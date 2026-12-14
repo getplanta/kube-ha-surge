@@ -137,7 +137,7 @@ The values you'll actually touch — full list in [`docs/reference.md`](docs/ref
 | `defaultEnabled` | `false` | Cluster-wide opt-in floor; also scopes the webhook. `true` covers every namespace except opt-outs. |
 | `excludeNamespaces` | `[]` | Extra namespaces never touched when `defaultEnabled: true` (`kube-system` + the release namespace are always excluded). |
 | `maxSurgeSeconds` | `120` | Max time to hold an eviction waiting for the replacement before failing open. |
-| `webhook.certSource` | `cert-manager` | `cert-manager` (cainjector) or `helm` (self-signed, zero deps). |
+| `webhook.certSource` | `cert-manager` | `cert-manager` (cainjector), `helm` (self-signed, zero deps) or `self` (the operator mints and rotates it; for GitOps). |
 | `webhook.failurePolicy` | `Ignore` | **Keep `Ignore`** — fail-open is mandatory. |
 | `replicaCount` | `2` | Operator replicas. Both serve admission; the leader runs the GC controller. |
 | `podDisruptionBudget.enabled` | `true` | PDB so a node drain can't take both operator replicas at once. |

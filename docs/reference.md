@@ -84,6 +84,10 @@ rest match the binary defaults.
 | `--metrics-bind-address` | `:8080` | fixed | Metrics address. |
 | `--webhook-port` | `9443` | fixed | Port the webhook server binds to (Service target port). |
 | `--webhook-cert-dir` | `/tmp/k8s-webhook-server/serving-certs` | fixed | Directory holding the serving cert (`tls.crt`/`tls.key`); the cert Secret is mounted here read-only. |
+| `--self-signed-cert` | off | `webhook.certSource=self` | Mint and rotate the serving cert in `--cert-secret` and write its CA into `--webhook-config`. The webhook server starts once the cert is mounted; until then evictions fail open. |
+| `--cert-secret` | `ha-surge-webhook-tls` | derived | Secret in `POD_NAMESPACE` the cert is kept in. |
+| `--webhook-config` | `ha-surge` | derived | ValidatingWebhookConfiguration whose `caBundle` is kept current. |
+| `--webhook-service` | `ha-surge-webhook` | derived | Service in `POD_NAMESPACE`; gives the cert's DNS name. |
 | `--version` | — | — | Print version and exit. |
 
 ## Helm values
@@ -105,7 +109,7 @@ rest match the binary defaults.
 | `serviceAccount.create` | `true` | Create the operator ServiceAccount. |
 | `rbac.create` | `true` | Create the ClusterRole + ClusterRoleBinding. |
 | `leaderElection.enabled` | `true` | Enable leader election + its namespaced Role. Required for safe multi-replica HA. |
-| `webhook.certSource` | `cert-manager` | `cert-manager` (Issuer + Certificate + cainjector) or `helm` (self-signed `genCA`/`genSignedCert`, CA injected into `caBundle`). |
+| `webhook.certSource` | `cert-manager` | `cert-manager` (Issuer + Certificate + cainjector) `helm` (self-signed `genCA`/`genSignedCert`, CA injected into `caBundle`), or `self` (empty Secret; the operator mints and rotates the cert and writes `caBundle`, for renders without cluster access such as GitOps). |
 | `webhook.failurePolicy` | `Ignore` | Webhook failure policy. **Keep `Ignore`** — fail-open is mandatory (ADR 0004). |
 | `podSecurityContext` | non-root uid 65532, RuntimeDefault seccomp | Pod security context. |
 | `securityContext` | no-priv-esc, RO rootfs, drop ALL, uid 65532 | Container security context. |

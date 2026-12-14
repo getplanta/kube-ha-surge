@@ -10,6 +10,10 @@ Webhook serving certificate. Two sources, selected by .Values.webhook.certSource
                  genSignedCert (once; reused across upgrades via `lookup`) and
                  write it into the Secret here. The CA is injected into the
                  webhook config's caBundle.
+
+  self         — ship the Secret empty; the operator mints and rotates the
+                 cert in it and writes the CA into the webhook config's
+                 caBundle (--self-signed-cert).
 */ -}}
 {{- if eq .Values.webhook.certSource "cert-manager" }}
 apiVersion: cert-manager.io/v1
@@ -51,6 +55,15 @@ data:
   tls.crt: {{ .Values._webhookCerts.crt }}
   tls.key: {{ .Values._webhookCerts.key }}
   ca.crt: {{ .Values._webhookCerts.ca }}
+{{- else if eq .Values.webhook.certSource "self" }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ include "ha-surge.webhookCertSecretName" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "ha-surge.labels" . | nindent 4 }}
+type: Opaque
 {{- else }}
-{{- fail (printf "webhook.certSource must be 'cert-manager' or 'helm', got %q" .Values.webhook.certSource) }}
+{{- fail (printf "webhook.certSource must be 'cert-manager', 'helm' or 'self', got %q" .Values.webhook.certSource) }}
 {{- end }}
