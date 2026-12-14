@@ -38,6 +38,7 @@ spec:
             - --leader-elect
             {{- end }}
             - --max-surge-seconds={{ .Values.maxSurgeSeconds }}
+            - --min-ready-seconds={{ .Values.minReadySeconds }}
             - --health-probe-bind-address=:8081
             - --metrics-bind-address=:8080
             - --webhook-port=9443

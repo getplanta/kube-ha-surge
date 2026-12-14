@@ -162,7 +162,7 @@ when it can't help safely:
 - **`ReadWriteOnce` / single-writer volumes** — a replacement can't co-mount the volume (Multi-Attach).
 - **`strategy: Recreate`** — the workload declared "never two at once".
 - **Already `replicas >= 2`** — normal replication already covers disruption.
-- **Non-Deployment owners** (StatefulSet, bare pod, Job) — out of scope in v1.
+- **Owners other than a Deployment or an Argo Rollout** (StatefulSet, bare pod, Job) — out of scope in v1.
 - **A Service that selects on `pod-template-hash`** — detaching would break routing.
 
 It shortens the *planned*-drain gap; it is **not** a substitute for real

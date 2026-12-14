@@ -44,8 +44,9 @@ when surging is impossible or wrong — enablement only decides *may we*, never
 | `spec.strategy.type: Recreate` | The owner declared "never two at once"; surging would violate it. (RollingUpdate already tolerates overlap.) |
 | Mounts a `ReadWriteOnce`/single-writer PVC | A cover pod can't co-mount it (Multi-Attach); it would only stall. |
 | Already `replicas >= 2` | Normal replication + PDB already cover disruption. |
-| Owner is not a Deployment | Out of scope (StatefulSet/bare pod/Job). |
-| A Service selects on `pod-template-hash` | Detaching removes that label and would break routing. |
+| Owner is not a Deployment or an Argo Rollout | Out of scope (StatefulSet/bare pod/Job). |
+| Argo Rollout not `Healthy` | A rollout is in progress; its own controller is already replacing pods. |
+| A Service selects on `pod-template-hash` (`rollouts-pod-template-hash` for a Rollout) | Detaching removes that label and would break routing. A Rollout's own `canaryService` is skipped: it only routes canary traffic. |
 
 ## Labels & annotations ha-surge sets
 
@@ -58,7 +59,8 @@ don't set them; they're documented so you can select on and reason about them.
 | Key | On | Value | Meaning |
 | --- | --- | --- | --- |
 | `ha-surge.lhns.de/detached` | detached pod label | `"true"` | Marks a pod the operator has detached from its ReplicaSet to cover a drain. The GC controller and the uninstall hook select on this. |
-| `ha-surge.lhns.de/for` | detached pod label | `<deployment>` | Which Deployment the detached pod belongs to (its RS ownerRef is gone once detached, so this remembers it). |
+| `ha-surge.lhns.de/for` | detached pod label | `<deployment>` | Which Deployment or Rollout the detached pod belongs to (its RS ownerRef is gone once detached, so this remembers it). |
+| `ha-surge.lhns.de/kind` | detached pod label | `Rollout` | Set only when the owner is an Argo Rollout; absent means Deployment. |
 | `ha-surge.lhns.de/detached-at` | detached pod annotation | `<RFC3339>` | When the pod was detached, for diagnostics and the fail-open timeout. |
 
 The detached pod deliberately no longer carries the `pod-template-hash` label
@@ -76,6 +78,7 @@ rest match the binary defaults.
 | --- | --- | --- | --- |
 | `--leader-elect` | off | `leaderElection.enabled` | Enable leader election (lease in the release namespace). Both replicas serve admission; only the leader runs the GC controller. |
 | `--default-enabled` | `false` | `defaultEnabled` | Cluster-wide floor of the enabled cascade (bottom level). Also drives the rendered `namespaceSelector`. |
+| `--min-ready-seconds` | `20` | `minReadySeconds` | How long the replacement must have been Ready before the eviction is allowed, so load balancer health checks see it first. |
 | `--max-surge-seconds` | `120` | `maxSurgeSeconds` | Max time the webhook holds an eviction waiting for the ReplicaSet's replacement to become Ready before failing open and allowing it. |
 | `--health-probe-bind-address` | `:8081` | fixed | Health/readiness probe address (`/healthz`, `/readyz`). |
 | `--metrics-bind-address` | `:8080` | fixed | Metrics address. |
@@ -96,6 +99,7 @@ rest match the binary defaults.
 | `podDisruptionBudget.maxUnavailable` | `1` | Keeps ≥1 operator replica available during a node drain. |
 | `topologySpreadConstraints` | `hostname`, `maxSkew: 1`, `ScheduleAnyway` | Spread the operator replicas across nodes (soft; set `DoNotSchedule` for a hard guarantee). |
 | `maxSurgeSeconds` | `120` | Wired to `--max-surge-seconds`. |
+| `minReadySeconds` | `20` | Wired to `--min-ready-seconds`. |
 | `defaultEnabled` | `false` | Cluster-wide floor of the enabled cascade; also renders the webhook `namespaceSelector` (ADR 0009). Wired to `--default-enabled`. |
 | `excludeNamespaces` | `[]` | Extra namespaces never touched when `defaultEnabled: true` (`kube-system` + release namespace always excluded). |
 | `serviceAccount.create` | `true` | Create the operator ServiceAccount. |

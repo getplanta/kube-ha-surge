@@ -26,7 +26,7 @@ cleanly. ha-surge can't manufacture single-writer concurrency.
 
 ## StatefulSets are not supported in v1
 
-ha-surge only covers **Deployments**. StatefulSets have stable network
+ha-surge only covers **Deployments** and **Argo Rollouts**. StatefulSets have stable network
 identity, ordered pod names, and per-replica volumes — detaching `web-0` and
 letting a controller spin up another `web-0` that the headless Service and the
 RWO volume both expect to be *the* `web-0` doesn't work. Supporting StatefulSets

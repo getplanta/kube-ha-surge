@@ -61,12 +61,12 @@ func readyPod(ns, name, app string, detached bool) *corev1.Pod {
 
 func handlerWith(objs ...client.Object) *Handler {
 	c := fake.NewClientBuilder().WithScheme(clientgoscheme.Scheme).WithObjects(objs...).Build()
-	return NewHandler(c, 120*time.Second, false, logr.Discard())
+	return NewHandler(c, 120*time.Second, 0, false, logr.Discard())
 }
 
 func handlerWithDefaultEnabled(objs ...client.Object) *Handler {
 	c := fake.NewClientBuilder().WithScheme(clientgoscheme.Scheme).WithObjects(objs...).Build()
-	return NewHandler(c, 120*time.Second, true, logr.Discard())
+	return NewHandler(c, 120*time.Second, 0, true, logr.Discard())
 }
 
 func nsWith(name, enabled string) *corev1.Namespace {

@@ -86,7 +86,7 @@ func TestDetachFlow(t *testing.T) {
 	}
 	markReady(t, ctx, pod)
 
-	h := eviction.NewHandler(k8sClient, 120*time.Second, false, logr.Discard())
+	h := eviction.NewHandler(k8sClient, 120*time.Second, 0, false, logr.Discard())
 
 	// 1. First eviction: must deny 429 and detach the pod on the real apiserver.
 	resp := h.Handle(ctx, evictReq(pod))
@@ -125,7 +125,7 @@ func TestDetachFlow(t *testing.T) {
 	}
 
 	// 4. The controller deletes the detached cover once the replacement is Ready.
-	rec := controller.NewDetachReconciler(k8sClient, logr.Discard())
+	rec := controller.NewDetachReconciler(k8sClient, 0, logr.Discard())
 	if _, err := rec.Reconcile(ctx, reconcile.Request{NamespacedName: types.NamespacedName{Namespace: ns.Name, Name: pod.Name}}); err != nil {
 		t.Fatal(err)
 	}
@@ -178,7 +178,7 @@ func TestEnabledViaNamespaceLabel(t *testing.T) {
 	}
 	markReady(t, ctx, pod)
 
-	h := eviction.NewHandler(k8sClient, 120*time.Second, false, logr.Discard()) // defaultEnabled=false
+	h := eviction.NewHandler(k8sClient, 120*time.Second, 0, false, logr.Discard()) // defaultEnabled=false
 	resp := h.Handle(ctx, evictReq(pod))
 	if resp.Allowed || resp.Result == nil || resp.Result.Code != 429 {
 		t.Fatalf("namespace-label enablement should detach + 429, got %+v", resp)

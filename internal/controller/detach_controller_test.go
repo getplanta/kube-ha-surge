@@ -3,12 +3,14 @@ package controller
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/go-logr/logr"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/types"
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -16,6 +18,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
 	"github.com/lhns/kube-ha-surge/internal/surge"
+	"github.com/lhns/kube-ha-surge/internal/workload"
 )
 
 func i32(i int32) *int32 { return &i }
@@ -45,8 +48,12 @@ func readyRSPod(ns, name, app string) *corev1.Pod {
 }
 
 func reconcileOnce(objs ...client.Object) (client.Client, error) {
+	return reconcileWithMinReady(0, objs...)
+}
+
+func reconcileWithMinReady(minReady time.Duration, objs ...client.Object) (client.Client, error) {
 	c := fake.NewClientBuilder().WithScheme(clientgoscheme.Scheme).WithObjects(objs...).Build()
-	r := NewDetachReconciler(c, logr.Discard())
+	r := NewDetachReconciler(c, minReady, logr.Discard())
 	_, err := r.Reconcile(context.Background(), reconcile.Request{NamespacedName: types.NamespacedName{Namespace: "x", Name: "cover"}})
 	return c, err
 }
@@ -99,5 +106,54 @@ func TestReconcile_NotDetached_Ignored(t *testing.T) {
 	}
 	if !exists(t, c, "cover") {
 		t.Error("non-detached pod must not be touched")
+	}
+}
+
+func healthyRollout(ns, name string) *unstructured.Unstructured {
+	rollout := &unstructured.Unstructured{Object: map[string]interface{}{
+		"spec":   map[string]interface{}{"replicas": int64(1), "selector": map[string]interface{}{"matchLabels": map[string]interface{}{"app": name}}},
+		"status": map[string]interface{}{"phase": "Healthy"},
+	}}
+	rollout.SetGroupVersionKind(workload.RolloutGVK)
+	rollout.SetNamespace(ns)
+	rollout.SetName(name)
+	return rollout
+}
+
+func rolloutCover(ns, app string) *corev1.Pod {
+	cover := detachedPod(ns, "cover", app)
+	cover.Labels[surge.LabelKind] = surge.KindRollout
+	return cover
+}
+
+func TestReconcile_RolloutReplacementReady_DeletesCover(t *testing.T) {
+	c, err := reconcileOnce(healthyRollout("x", "worker"), rolloutCover("x", "worker"), readyRSPod("x", "worker-new", "worker"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if exists(t, c, "cover") {
+		t.Error("cover should be deleted once the Rollout's replacement is Ready")
+	}
+}
+
+func TestReconcile_RolloutNoReplacement_KeepsCover(t *testing.T) {
+	c, err := reconcileOnce(healthyRollout("x", "worker"), rolloutCover("x", "worker"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !exists(t, c, "cover") {
+		t.Error("cover must be kept while the Rollout has no Ready replacement")
+	}
+}
+
+func TestReconcile_ReplacementReadyTooRecently_KeepsCover(t *testing.T) {
+	fresh := readyRSPod("x", "web-new", "web")
+	fresh.Status.Conditions[0].LastTransitionTime = metav1.NewTime(time.Now().Add(-5 * time.Second))
+	c, err := reconcileWithMinReady(20*time.Second, dep("x", "web"), detachedPod("x", "cover", "web"), fresh)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !exists(t, c, "cover") {
+		t.Error("cover must be kept until the replacement has been Ready for minReady")
 	}
 }

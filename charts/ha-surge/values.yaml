@@ -42,6 +42,10 @@ topologySpreadConstraints:
 # drain longer than this. Wired to the manager's --max-surge-seconds flag.
 maxSurgeSeconds: 120
 
+# How long (seconds) the replacement must have been Ready before the eviction goes
+# through. Covers the gap between Ready and a passing load balancer health check.
+minReadySeconds: 20
+
 serviceAccount:
   # create the operator ServiceAccount. When false, you must provide one and
   # bind the ClusterRole / leader-election Role yourself.

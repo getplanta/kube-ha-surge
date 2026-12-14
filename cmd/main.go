@@ -36,6 +36,7 @@ func main() {
 		probeAddr      string
 		leaderElect    bool
 		maxSurgeSecs   int
+		minReadySecs   int
 		certDir        string
 		webhookPort    int
 		defaultEnabled bool
@@ -45,6 +46,7 @@ func main() {
 	flag.StringVar(&probeAddr, "health-probe-bind-address", ":8081", "address the health probe binds to")
 	flag.BoolVar(&leaderElect, "leader-elect", false, "enable leader election for controller manager")
 	flag.IntVar(&maxSurgeSecs, "max-surge-seconds", 120, "max time to hold an eviction waiting for a stand-in before failing open")
+	flag.IntVar(&minReadySecs, "min-ready-seconds", 20, "how long a replacement must have been Ready before the eviction goes through")
 	flag.StringVar(&certDir, "webhook-cert-dir", "/tmp/k8s-webhook-server/serving-certs", "directory holding the webhook serving cert (tls.crt/tls.key)")
 	flag.IntVar(&webhookPort, "webhook-port", 9443, "port the webhook server binds to")
 	flag.BoolVar(&defaultEnabled, "default-enabled", false, "cluster-wide default for the opt-in cascade when neither the Deployment annotation nor the Namespace label sets ha-surge.lhns.de/enabled")
@@ -85,6 +87,7 @@ func main() {
 	}
 
 	maxSurge := time.Duration(maxSurgeSecs) * time.Second
+	minReady := time.Duration(minReadySecs) * time.Second
 
 	// The webhook reads pods/deployments/replicasets/pvcs directly (uncached):
 	// eviction QPS is tiny, and a direct reader avoids lazy-informer warmup
@@ -96,10 +99,10 @@ func main() {
 	}
 
 	mgr.GetWebhookServer().Register("/validate-eviction", &webhook.Admission{
-		Handler: eviction.NewHandler(directClient, maxSurge, defaultEnabled, ctrl.Log.WithName("webhook")),
+		Handler: eviction.NewHandler(directClient, maxSurge, minReady, defaultEnabled, ctrl.Log.WithName("webhook")),
 	})
 
-	if err := controller.NewDetachReconciler(mgr.GetClient(), ctrl.Log.WithName("controller")).
+	if err := controller.NewDetachReconciler(mgr.GetClient(), minReady, ctrl.Log.WithName("controller")).
 		SetupWithManager(mgr); err != nil {
 		log.Error(err, "unable to set up detach controller")
 		os.Exit(1)

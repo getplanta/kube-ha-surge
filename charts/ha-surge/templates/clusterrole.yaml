@@ -41,4 +41,8 @@ rules:
   - apiGroups: [apps]
     resources: [deployments, replicasets]
     verbs: [get, list, watch]
+  # Argo Rollouts: owner of the ReplicaSet, like a Deployment.
+  - apiGroups: [argoproj.io]
+    resources: [rollouts]
+    verbs: [get, list, watch]
 {{- end }}
