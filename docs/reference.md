@@ -107,7 +107,7 @@ rest match the binary defaults.
 | `defaultEnabled` | `false` | Cluster-wide floor of the enabled cascade; also renders the webhook `namespaceSelector` (ADR 0009). Wired to `--default-enabled`. |
 | `excludeNamespaces` | `[]` | Extra namespaces never touched when `defaultEnabled: true` (`kube-system` + release namespace always excluded). |
 | `serviceAccount.create` | `true` | Create the operator ServiceAccount. |
-| `rbac.create` | `true` | Create the ClusterRole + ClusterRoleBinding. |
+| `rbac.create` | `true` | Create the ClusterRole + ClusterRoleBinding, and the pair `webhook.certSource=self` needs. When false, provide them yourself. |
 | `leaderElection.enabled` | `true` | Enable leader election + its namespaced Role. Required for safe multi-replica HA. |
 | `webhook.certSource` | `cert-manager` | `cert-manager` (Issuer + Certificate + cainjector) `helm` (self-signed `genCA`/`genSignedCert`, CA injected into `caBundle`), or `self` (empty Secret; the operator mints and rotates the cert and writes `caBundle`, for renders without cluster access such as GitOps). |
 | `webhook.failurePolicy` | `Ignore` | Webhook failure policy. **Keep `Ignore`** — fail-open is mandatory (ADR 0004). |
