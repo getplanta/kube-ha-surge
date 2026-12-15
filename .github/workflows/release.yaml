@@ -215,6 +215,16 @@ jobs:
           chmod +x "$RUNNER_TEMP/kubectl"
           "$RUNNER_TEMP/kubectl" kustomize config/default > dist/release.yaml
 
+      # Fork-only: a stamped install that runs as is, for GitOps without Helm. No pre-delete hook:
+      # nothing runs `helm uninstall` on it.
+      - name: Render install.yaml
+        env:
+          CHART_VERSION: ${{ steps.v.outputs.chart_version }}
+        run: |
+          set -euo pipefail
+          helm template ha-surge "dist/$CHART_NAME-$CHART_VERSION.tgz" --namespace ha-surge-system \
+            --set webhook.certSource=self --set cleanup.enabled=false > dist/install.yaml
+
       - name: Checksums of the release assets
         run: |
           set -euo pipefail
