@@ -5,7 +5,10 @@ import (
 
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/labels"
+	"k8s.io/apimachinery/pkg/runtime"
 )
 
 const (
@@ -24,7 +27,7 @@ type Workload struct {
 	Kind        string
 	Name        string
 	Annotations map[string]string
-	Selector    map[string]string
+	Selector    labels.Selector
 	Replicas    int32
 	HashLabel   string
 	Recreate    bool
@@ -39,7 +42,7 @@ func FromDeployment(dep *appsv1.Deployment) Workload {
 		Kind:        KindDeployment,
 		Name:        dep.Name,
 		Annotations: dep.Annotations,
-		Selector:    SelectorMatchLabels(dep),
+		Selector:    podSelector(dep.Spec.Selector),
 		Replicas:    DesiredReplicas(dep),
 		HashLabel:   PodTemplateHashLabel,
 		Recreate:    IsRecreate(dep),
@@ -52,7 +55,6 @@ func FromRollout(rollout *unstructured.Unstructured) Workload {
 	if !found {
 		replicas = 1
 	}
-	selector, _, _ := unstructured.NestedStringMap(rollout.Object, "spec", "selector", "matchLabels")
 	phase, _, _ := unstructured.NestedString(rollout.Object, "status", "phase")
 	canaryService, _, _ := unstructured.NestedString(rollout.Object, "spec", "strategy", "canary", "canaryService")
 	ignored := map[string]bool{}
@@ -63,12 +65,34 @@ func FromRollout(rollout *unstructured.Unstructured) Workload {
 		Kind:            KindRollout,
 		Name:            rollout.GetName(),
 		Annotations:     rollout.GetAnnotations(),
-		Selector:        selector,
+		Selector:        rolloutSelector(rollout),
 		Replicas:        int32(replicas),
 		HashLabel:       RolloutHashLabel,
 		Settled:         phase == "Healthy",
 		IgnoredServices: ignored,
 	}
+}
+
+func rolloutSelector(rollout *unstructured.Unstructured) labels.Selector {
+	raw, found, err := unstructured.NestedMap(rollout.Object, "spec", "selector")
+	if !found || err != nil {
+		return labels.Nothing()
+	}
+	selector := &metav1.LabelSelector{}
+	if err := runtime.DefaultUnstructuredConverter.FromUnstructured(raw, selector); err != nil {
+		return labels.Nothing()
+	}
+	return podSelector(selector)
+}
+
+// podSelector matches nothing when the selector is missing, empty or invalid: matching
+// everything would count unrelated pods as the replacement.
+func podSelector(selector *metav1.LabelSelector) labels.Selector {
+	parsed, err := metav1.LabelSelectorAsSelector(selector)
+	if err != nil || parsed.Empty() {
+		return labels.Nothing()
+	}
+	return parsed
 }
 
 // MarkDetachedFrom is MarkDetached for any workload kind: it removes the workload's own hash label.

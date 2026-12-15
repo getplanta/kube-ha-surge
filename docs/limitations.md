@@ -93,6 +93,12 @@ but possible if someone hand-wrote such a selector), detaching would also drop
 the pod out of the Service and break coverage. ha-surge detects this and
 **passes the eviction straight through un-covered** rather than cause an outage.
 
+## Workloads without a usable selector are passed through
+
+ha-surge finds the replacement through the workload's own `spec.selector`. A Rollout
+that uses `workloadRef` may leave it out; its evictions pass straight through. Set
+`spec.selector` on the Rollout to have it covered.
+
 ## It shortens the gap; it is not replication
 
 ha-surge acts on the **graceful** eviction path — node drains, cordon + evict,

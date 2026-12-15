@@ -67,7 +67,7 @@ func Owner(ctx context.Context, c client.Reader, pod *corev1.Pod) *surge.Workloa
 // ReplacementReady reports whether enough non-detached pods have been Ready for minReady.
 func ReplacementReady(ctx context.Context, c client.Reader, namespace string, w *surge.Workload, minReady time.Duration, now time.Time) (bool, error) {
 	var pods corev1.PodList
-	if err := c.List(ctx, &pods, client.InNamespace(namespace), client.MatchingLabels(w.Selector)); err != nil {
+	if err := c.List(ctx, &pods, client.InNamespace(namespace), client.MatchingLabelsSelector{Selector: w.Selector}); err != nil {
 		return false, err
 	}
 	var ready int32

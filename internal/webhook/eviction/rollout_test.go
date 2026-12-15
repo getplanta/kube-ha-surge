@@ -120,3 +120,21 @@ func TestRollout_Detached_RolloutGone_Allows(t *testing.T) {
 	det := surge.MarkDetachedFrom(p, surge.FromRollout(r), time.Now())
 	allowed(t, rolloutHandler(0, det).Handle(context.Background(), req(det)))
 }
+
+func TestRollout_UnusableSelector_Allows(t *testing.T) {
+	for name, selector := range map[string]interface{}{
+		"missing": nil,
+		"empty":   map[string]interface{}{},
+		"invalid": map[string]interface{}{"matchExpressions": []interface{}{map[string]interface{}{"key": "app", "operator": "Bogus"}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r, rs, p := rolloutChain("x", "worker", 1, "Healthy")
+			spec := r.Object["spec"].(map[string]interface{})
+			delete(spec, "selector")
+			if selector != nil {
+				spec["selector"] = selector
+			}
+			allowed(t, rolloutHandler(0, r, rs, p, nsWith("x", "true")).Handle(context.Background(), req(p)))
+		})
+	}
+}

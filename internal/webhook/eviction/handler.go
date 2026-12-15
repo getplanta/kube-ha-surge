@@ -12,6 +12,7 @@ import (
 
 	"github.com/go-logr/logr"
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/webhook/admission"
@@ -85,6 +86,9 @@ func (h *Handler) Handle(ctx context.Context, req admission.Request) admission.R
 	}
 	if !w.Settled {
 		return admission.Allowed("rollout in progress")
+	}
+	if !w.Selector.Matches(labels.Set(pod.Labels)) {
+		return admission.Allowed("workload selector does not match the pod; cannot recognize a replacement")
 	}
 	if surge.HasReadWriteOnceVolume(pod, h.pvcAccessModes(ctx, pod)) {
 		return admission.Allowed("single-writer (RWO) volume; replacement can't co-mount it")

@@ -157,3 +157,47 @@ func TestReconcile_ReplacementReadyTooRecently_KeepsCover(t *testing.T) {
 		t.Error("cover must be kept until the replacement has been Ready for minReady")
 	}
 }
+
+func expressionSelector(app string) map[string]interface{} {
+	return map[string]interface{}{"matchExpressions": []interface{}{
+		map[string]interface{}{"key": "app", "operator": "In", "values": []interface{}{app}},
+	}}
+}
+
+func TestReconcile_RolloutExpressionSelector_IgnoresUnrelatedPod(t *testing.T) {
+	rollout := healthyRollout("x", "worker")
+	rollout.Object["spec"].(map[string]interface{})["selector"] = expressionSelector("worker")
+	c, err := reconcileOnce(rollout, rolloutCover("x", "worker"), readyRSPod("x", "other", "other"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !exists(t, c, "cover") {
+		t.Error("an unrelated Ready pod must not count as the replacement")
+	}
+}
+
+func TestReconcile_RolloutExpressionSelector_ReplacementReady_DeletesCover(t *testing.T) {
+	rollout := healthyRollout("x", "worker")
+	rollout.Object["spec"].(map[string]interface{})["selector"] = expressionSelector("worker")
+	c, err := reconcileOnce(rollout, rolloutCover("x", "worker"), readyRSPod("x", "worker-new", "worker"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if exists(t, c, "cover") {
+		t.Error("cover should be deleted once a pod matching the expression is Ready")
+	}
+}
+
+func TestReconcile_DeploymentExpressionSelector_IgnoresUnrelatedPod(t *testing.T) {
+	d := dep("x", "web")
+	d.Spec.Selector = &metav1.LabelSelector{MatchExpressions: []metav1.LabelSelectorRequirement{
+		{Key: "app", Operator: metav1.LabelSelectorOpIn, Values: []string{"web"}},
+	}}
+	c, err := reconcileOnce(d, detachedPod("x", "cover", "web"), readyRSPod("x", "other", "other"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !exists(t, c, "cover") {
+		t.Error("an unrelated Ready pod must not count as the replacement")
+	}
+}

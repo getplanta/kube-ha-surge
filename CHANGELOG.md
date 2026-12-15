@@ -22,6 +22,12 @@ Pinning to an exact version is recommended.
   its serving cert and writes the CA into the webhook config. For GitOps renders,
   where Helm's `lookup` can't reuse a generated cert and cert-manager isn't installed.
 
+### Fixed
+
+- **Selectors with `matchExpressions`**: only `matchLabels` was read, so an unrelated
+  Ready pod could count as the replacement and the cover was removed too early. The full
+  selector is used now, and a workload without a usable selector is passed through.
+
 ## [0.1.2] — 2026-11-22
 
 ### Fixed

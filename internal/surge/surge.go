@@ -178,14 +178,6 @@ func DesiredReplicas(dep *appsv1.Deployment) int32 {
 	return 1
 }
 
-// SelectorMatchLabels returns the Deployment's selector match labels (nil-safe).
-func SelectorMatchLabels(dep *appsv1.Deployment) map[string]string {
-	if dep.Spec.Selector == nil {
-		return nil
-	}
-	return dep.Spec.Selector.MatchLabels
-}
-
 // MatchesLabels reports whether labels contains all of want.
 func MatchesLabels(labels, want map[string]string) bool {
 	for k, v := range want {
