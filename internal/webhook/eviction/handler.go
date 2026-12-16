@@ -93,6 +93,9 @@ func (h *Handler) Handle(ctx context.Context, req admission.Request) admission.R
 	if surge.HasReadWriteOnceVolume(pod, h.pvcAccessModes(ctx, pod)) {
 		return admission.Allowed("single-writer (RWO) volume; replacement can't co-mount it")
 	}
+	if w.SubsetOnHash {
+		return admission.Allowed("an Istio DestinationRule selects on the pod template hash; cannot detach safely")
+	}
 	if h.serviceSelectsOnHash(ctx, pod, w) {
 		return admission.Allowed("a Service selects on the pod template hash; cannot detach safely")
 	}

@@ -47,6 +47,7 @@ when surging is impossible or wrong — enablement only decides *may we*, never
 | Owner is not a Deployment or an Argo Rollout | Out of scope (StatefulSet/bare pod/Job). |
 | Argo Rollout not `Healthy`, or its latest spec not yet observed | A rollout is in progress; its own controller is already replacing pods. |
 | A Service selects on `pod-template-hash` (`rollouts-pod-template-hash` for a Rollout) | Detaching removes that label and would break routing. A Rollout's own `canaryService` is skipped: it only routes canary traffic. |
+| Argo Rollout with `trafficRouting.istio.destinationRule` | Argo puts the hash label in the DestinationRule's subsets; detaching would drop the pod from the stable subset. |
 
 ## Labels & annotations ha-surge sets
 

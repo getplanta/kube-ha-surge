@@ -92,6 +92,13 @@ func TestRollout_ServingServiceOnHash_Allows(t *testing.T) {
 	allowed(t, rolloutHandler(0, r, rs, p, stable, nsWith("x", "true")).Handle(context.Background(), req(p)))
 }
 
+func TestRollout_IstioSubsetOnHash_Allows(t *testing.T) {
+	r, rs, p := rolloutChain("x", "worker", 1, "Healthy")
+	canary := r.Object["spec"].(map[string]interface{})["strategy"].(map[string]interface{})["canary"].(map[string]interface{})
+	canary["trafficRouting"] = map[string]interface{}{"istio": map[string]interface{}{"destinationRule": map[string]interface{}{"name": "worker"}}}
+	allowed(t, rolloutHandler(0, r, rs, p, nsWith("x", "true")).Handle(context.Background(), req(p)))
+}
+
 func TestRollout_InProgress_Allows(t *testing.T) {
 	r, rs, p := rolloutChain("x", "worker", 1, "Progressing")
 	allowed(t, rolloutHandler(0, r, rs, p, nsWith("x", "true")).Handle(context.Background(), req(p)))

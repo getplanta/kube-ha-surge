@@ -36,6 +36,8 @@ type Workload struct {
 	Settled bool
 	// IgnoredServices select on the hash label by design and only carry canary traffic.
 	IgnoredServices map[string]bool
+	// SubsetOnHash is true when an Istio DestinationRule routes on the hash label.
+	SubsetOnHash bool
 }
 
 func FromDeployment(dep *appsv1.Deployment) Workload {
@@ -60,6 +62,7 @@ func FromRollout(rollout *unstructured.Unstructured) Workload {
 	// Argo keeps the previous phase until it has observed the new spec.
 	observedGeneration, _, _ := unstructured.NestedString(rollout.Object, "status", "observedGeneration")
 	canaryService, _, _ := unstructured.NestedString(rollout.Object, "spec", "strategy", "canary", "canaryService")
+	destinationRule, _, _ := unstructured.NestedFieldNoCopy(rollout.Object, "spec", "strategy", "canary", "trafficRouting", "istio", "destinationRule")
 	ignored := map[string]bool{}
 	if canaryService != "" {
 		ignored[canaryService] = true
@@ -73,6 +76,7 @@ func FromRollout(rollout *unstructured.Unstructured) Workload {
 		HashLabel:       RolloutHashLabel,
 		Settled:         phase == "Healthy" && observedGeneration == strconv.FormatInt(rollout.GetGeneration(), 10),
 		IgnoredServices: ignored,
+		SubsetOnHash:    destinationRule != nil,
 	}
 }
 

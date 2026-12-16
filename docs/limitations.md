@@ -93,6 +93,9 @@ but possible if someone hand-wrote such a selector), detaching would also drop
 the pod out of the Service and break coverage. ha-surge detects this and
 **passes the eviction straight through un-covered** rather than cause an outage.
 
+The same goes for a Rollout with `trafficRouting.istio.destinationRule`: Argo writes
+the hash label into the DestinationRule's subsets.
+
 ## Workloads without a usable selector are passed through
 
 ha-surge finds the replacement through the workload's own `spec.selector`. A Rollout

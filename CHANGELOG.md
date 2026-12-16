@@ -15,7 +15,7 @@ Pinning to an exact version is recommended.
 - **Argo Rollouts**: pods owned by a Rollout are covered like Deployment pods. The
   webhook detaches on `rollouts-pod-template-hash`, skips the Rollout's `canaryService`,
   and passes evictions through while the Rollout is not `Healthy` or its latest spec has
-  not been observed yet.
+  not been observed yet, or when it routes through an Istio `destinationRule`.
 - **`--min-ready-seconds`** (default 20, Helm `minReadySeconds`): the replacement must
   have been Ready this long before the eviction is allowed, so load balancer health
   checks see it before the old pod goes.
