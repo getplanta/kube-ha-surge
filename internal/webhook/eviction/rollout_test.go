@@ -26,8 +26,9 @@ func rollout(ns, name string, replicas int64, phase string) *unstructured.Unstru
 			"selector": map[string]interface{}{"matchLabels": map[string]interface{}{"app": name}},
 			"strategy": map[string]interface{}{"canary": map[string]interface{}{"canaryService": name + "-canary"}},
 		},
-		"status": map[string]interface{}{"phase": phase},
+		"status": map[string]interface{}{"phase": phase, "observedGeneration": "2"},
 	}}
+	r.SetGeneration(2)
 	r.SetGroupVersionKind(workload.RolloutGVK)
 	r.SetNamespace(ns)
 	r.SetName(name)
@@ -93,6 +94,12 @@ func TestRollout_ServingServiceOnHash_Allows(t *testing.T) {
 
 func TestRollout_InProgress_Allows(t *testing.T) {
 	r, rs, p := rolloutChain("x", "worker", 1, "Progressing")
+	allowed(t, rolloutHandler(0, r, rs, p, nsWith("x", "true")).Handle(context.Background(), req(p)))
+}
+
+func TestRollout_HealthyFromEarlierGeneration_Allows(t *testing.T) {
+	r, rs, p := rolloutChain("x", "worker", 1, "Healthy")
+	r.SetGeneration(3)
 	allowed(t, rolloutHandler(0, r, rs, p, nsWith("x", "true")).Handle(context.Background(), req(p)))
 }
 

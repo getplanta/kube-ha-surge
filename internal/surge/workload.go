@@ -1,6 +1,7 @@
 package surge
 
 import (
+	"strconv"
 	"time"
 
 	appsv1 "k8s.io/api/apps/v1"
@@ -56,6 +57,8 @@ func FromRollout(rollout *unstructured.Unstructured) Workload {
 		replicas = 1
 	}
 	phase, _, _ := unstructured.NestedString(rollout.Object, "status", "phase")
+	// Argo keeps the previous phase until it has observed the new spec.
+	observedGeneration, _, _ := unstructured.NestedString(rollout.Object, "status", "observedGeneration")
 	canaryService, _, _ := unstructured.NestedString(rollout.Object, "spec", "strategy", "canary", "canaryService")
 	ignored := map[string]bool{}
 	if canaryService != "" {
@@ -68,7 +71,7 @@ func FromRollout(rollout *unstructured.Unstructured) Workload {
 		Selector:        rolloutSelector(rollout),
 		Replicas:        int32(replicas),
 		HashLabel:       RolloutHashLabel,
-		Settled:         phase == "Healthy",
+		Settled:         phase == "Healthy" && observedGeneration == strconv.FormatInt(rollout.GetGeneration(), 10),
 		IgnoredServices: ignored,
 	}
 }

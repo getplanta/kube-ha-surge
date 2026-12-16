@@ -45,7 +45,7 @@ when surging is impossible or wrong — enablement only decides *may we*, never
 | Mounts a `ReadWriteOnce`/single-writer PVC | A cover pod can't co-mount it (Multi-Attach); it would only stall. |
 | Already `replicas >= 2` | Normal replication + PDB already cover disruption. |
 | Owner is not a Deployment or an Argo Rollout | Out of scope (StatefulSet/bare pod/Job). |
-| Argo Rollout not `Healthy` | A rollout is in progress; its own controller is already replacing pods. |
+| Argo Rollout not `Healthy`, or its latest spec not yet observed | A rollout is in progress; its own controller is already replacing pods. |
 | A Service selects on `pod-template-hash` (`rollouts-pod-template-hash` for a Rollout) | Detaching removes that label and would break routing. A Rollout's own `canaryService` is skipped: it only routes canary traffic. |
 
 ## Labels & annotations ha-surge sets
