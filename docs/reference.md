@@ -123,6 +123,18 @@ rest match the binary defaults.
 | `cleanup.activeDeadlineSeconds` | `120` | Job-level backstop for the hook. |
 | `cleanup.image.*` | `registry.k8s.io/kubectl:v1.30.0` | Image the hook runs `kubectl delete` from. |
 
+## Switching `certSource` between `helm` and `self`
+
+The two sources create the serving-cert Secret with different types, and Kubernetes
+does not allow changing a Secret's type, so `helm upgrade` fails. Delete the Secret
+right before the upgrade:
+
+```sh
+kubectl -n ha-surge-system delete secret ha-surge-webhook-tls
+```
+
+Evictions fail open until the new certificate is in place.
+
 ## Fixed resource names
 
 The chart's fixed-contract names (with a release named `ha-surge` in namespace
