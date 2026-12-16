@@ -7,6 +7,7 @@ caBundle is supplied per cert source:
   cert-manager — left empty; the cert-manager.io/inject-ca-from annotation makes
                  cainjector patch it.
   helm         — injected inline from the CA generated in certificate.yaml.
+  self         — left empty; the operator writes it.
 */ -}}
 {{- if eq .Values.webhook.certSource "helm" }}
 {{- include "ha-surge.ensureWebhookCerts" . }}

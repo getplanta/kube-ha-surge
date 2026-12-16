@@ -4,6 +4,10 @@
 [![Release](https://img.shields.io/github/v/release/lhns/kube-ha-surge?sort=semver)](https://github.com/lhns/kube-ha-surge/releases)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 
+> **Fork.** This is Planta's fork of [lhns/kube-ha-surge](https://github.com/lhns/kube-ha-surge).
+> It adds Argo Rollouts support, `--min-ready-seconds` and `webhook.certSource=self`, and
+> publishes images to `ghcr.io/getplanta/ha-surge`. The commands below still name upstream's registry.
+
 > **Make-before-break high availability for single-replica Deployments during node drains** — new pod Ready first, old pod gone second, *without* permanently running two replicas.
 
 ha-surge is a small Kubernetes operator. Opt a workload in, and when its node is
@@ -137,7 +141,7 @@ The values you'll actually touch — full list in [`docs/reference.md`](docs/ref
 | `defaultEnabled` | `false` | Cluster-wide opt-in floor; also scopes the webhook. `true` covers every namespace except opt-outs. |
 | `excludeNamespaces` | `[]` | Extra namespaces never touched when `defaultEnabled: true` (`kube-system` + the release namespace are always excluded). |
 | `maxSurgeSeconds` | `120` | Max time to hold an eviction waiting for the replacement before failing open. |
-| `webhook.certSource` | `cert-manager` | `cert-manager` (cainjector) or `helm` (self-signed, zero deps). |
+| `webhook.certSource` | `cert-manager` | `cert-manager` (cainjector), `helm` (self-signed, zero deps) or `self` (the operator mints and rotates it; for GitOps). |
 | `webhook.failurePolicy` | `Ignore` | **Keep `Ignore`** — fail-open is mandatory. |
 | `replicaCount` | `2` | Operator replicas. Both serve admission; the leader runs the GC controller. |
 | `podDisruptionBudget.enabled` | `true` | PDB so a node drain can't take both operator replicas at once. |
@@ -162,7 +166,7 @@ when it can't help safely:
 - **`ReadWriteOnce` / single-writer volumes** — a replacement can't co-mount the volume (Multi-Attach).
 - **`strategy: Recreate`** — the workload declared "never two at once".
 - **Already `replicas >= 2`** — normal replication already covers disruption.
-- **Non-Deployment owners** (StatefulSet, bare pod, Job) — out of scope in v1.
+- **Owners other than a Deployment or an Argo Rollout** (StatefulSet, bare pod, Job) — out of scope in v1.
 - **A Service that selects on `pod-template-hash`** — detaching would break routing.
 
 It shortens the *planned*-drain gap; it is **not** a substitute for real

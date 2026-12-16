@@ -177,9 +177,6 @@ func TestDesiredReplicasAndSelector(t *testing.T) {
 	if DesiredReplicas(d) != 3 {
 		t.Error("desired from spec")
 	}
-	if SelectorMatchLabels(d)["app"] != "web" {
-		t.Error("selector labels")
-	}
 	if !MatchesLabels(map[string]string{"app": "web", "x": "y"}, map[string]string{"app": "web"}) {
 		t.Error("superset matches")
 	}

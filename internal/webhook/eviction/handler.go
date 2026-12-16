@@ -11,20 +11,22 @@ import (
 	"time"
 
 	"github.com/go-logr/logr"
-	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/webhook/admission"
 
 	"github.com/lhns/kube-ha-surge/internal/surge"
+	"github.com/lhns/kube-ha-surge/internal/workload"
 )
 
 // Handler decides eviction admission for pods/eviction CREATE.
 type Handler struct {
 	Client   client.Client
 	MaxSurge time.Duration
+	// MinReady is how long a replacement must have been Ready before the eviction goes through.
+	MinReady time.Duration
 	// DefaultEnabled is the bottom of the opt-in cascade (chart .Values.defaultEnabled).
 	DefaultEnabled bool
 	Log            logr.Logger
@@ -33,8 +35,8 @@ type Handler struct {
 }
 
 // NewHandler builds a Handler with a real clock.
-func NewHandler(c client.Client, maxSurge time.Duration, defaultEnabled bool, log logr.Logger) *Handler {
-	return &Handler{Client: c, MaxSurge: maxSurge, DefaultEnabled: defaultEnabled, Log: log, now: time.Now}
+func NewHandler(c client.Client, maxSurge, minReady time.Duration, defaultEnabled bool, log logr.Logger) *Handler {
+	return &Handler{Client: c, MaxSurge: maxSurge, MinReady: minReady, DefaultEnabled: defaultEnabled, Log: log, now: time.Now}
 }
 
 // Handle is the admission entrypoint. Every branch that can't or needn't help
@@ -51,94 +53,79 @@ func (h *Handler) Handle(ctx context.Context, req admission.Request) admission.R
 	// Retry path: we already detached this pod. Allow once its ReplicaSet
 	// replacement is Ready, or once we've waited too long (fail-open).
 	if surge.IsDetached(pod) {
-		dep := h.getDeployment(ctx, pod.Namespace, pod.Labels[surge.LabelFor])
-		if dep == nil {
-			return admission.Allowed("target deployment gone")
+		w, err := workload.ForDetached(ctx, h.Client, pod)
+		if err != nil {
+			return admission.Allowed("target workload gone")
 		}
-		if h.replacementReady(ctx, dep) {
-			log.Info("replacement ready, allowing eviction", "deployment", dep.Name)
+		if ready, _ := workload.ReplacementReady(ctx, h.Client, pod.Namespace, w, h.MinReady, h.now()); ready {
+			log.Info("replacement ready, allowing eviction", "workload", w.Name)
 			return admission.Allowed("replacement replica ready")
 		}
 		if at, ok := surge.DetachedAt(pod); ok && h.now().Sub(at) > h.MaxSurge {
-			log.Info("detach timeout, failing open", "deployment", dep.Name)
+			log.Info("detach timeout, failing open", "workload", w.Name)
 			return admission.Allowed("replacement did not become ready in time")
 		}
 		return deny429("ha-surge: replacement replica not ready yet")
 	}
 
 	// First eviction: decide whether we can and should cover it.
-	dep := h.ownerDeployment(ctx, pod)
-	if dep == nil {
-		return admission.Allowed("not Deployment-owned")
+	w := workload.Owner(ctx, h.Client, pod)
+	if w == nil {
+		return admission.Allowed("not Deployment- or Rollout-owned")
 	}
-	// Opt-in cascade: Deployment annotation > Namespace label > chart default.
-	if !surge.ResolveEnabled(dep.Annotations[surge.AnnotationEnabled], h.namespaceEnabled(ctx, pod.Namespace), h.DefaultEnabled) {
+
+	// Opt-in cascade: workload annotation > Namespace label > chart default.
+	if !surge.ResolveEnabled(w.Annotations[surge.AnnotationEnabled], h.namespaceEnabled(ctx, pod.Namespace), h.DefaultEnabled) {
 		return admission.Allowed("not enabled")
 	}
-	if surge.AlreadyHA(dep) {
+	if w.Replicas >= 2 {
 		return admission.Allowed("already multi-replica")
 	}
-	if surge.IsRecreate(dep) {
+	if w.Recreate {
 		return admission.Allowed("Recreate strategy; must not run two at once")
+	}
+	if !w.Settled {
+		return admission.Allowed("rollout in progress")
+	}
+	if !w.Selector.Matches(labels.Set(pod.Labels)) {
+		return admission.Allowed("workload selector does not match the pod; cannot recognize a replacement")
 	}
 	if surge.HasReadWriteOnceVolume(pod, h.pvcAccessModes(ctx, pod)) {
 		return admission.Allowed("single-writer (RWO) volume; replacement can't co-mount it")
 	}
-	if h.serviceSelectsOnHash(ctx, pod) {
-		return admission.Allowed("a Service selects on pod-template-hash; cannot detach safely")
+	if w.SubsetOnHash {
+		return admission.Allowed("an Istio DestinationRule selects on the pod template hash; cannot detach safely")
+	}
+	if h.serviceSelectsOnHash(ctx, pod, w) {
+		return admission.Allowed("a Service selects on the pod template hash; cannot detach safely")
 	}
 
 	// Detach: strip pod-template-hash so the RS makes a replacement, while the
 	// pod keeps its app labels and keeps serving. Hold the eviction until ready.
 	patch := client.MergeFrom(pod)
-	detached := surge.MarkDetached(pod, dep.Name, h.now())
+	detached := surge.MarkDetachedFrom(pod, *w, h.now())
 	if err := h.Client.Patch(ctx, detached, patch); err != nil {
-		log.Error(err, "failed to detach pod, failing open", "deployment", dep.Name)
+		log.Error(err, "failed to detach pod, failing open", "workload", w.Name)
 		return admission.Allowed("detach failed")
 	}
-	log.Info("detached pod from ReplicaSet, holding eviction", "deployment", dep.Name)
+	log.Info("detached pod from ReplicaSet, holding eviction", "workload", w.Name)
 	return deny429("ha-surge: bringing up a replacement replica")
-}
-
-// replacementReady reports whether the ReplicaSet has produced a Ready pod to
-// take the detached pod's place. It counts Ready pods matching the Deployment's
-// selector that are NOT detached (excludes the cover) — robust against the brief
-// lag in dep.Status after the detach.
-func (h *Handler) replacementReady(ctx context.Context, dep *appsv1.Deployment) bool {
-	var pods corev1.PodList
-	if err := h.Client.List(ctx, &pods,
-		client.InNamespace(dep.Namespace),
-		client.MatchingLabels(surge.SelectorMatchLabels(dep)),
-	); err != nil {
-		return false
-	}
-	var ready int32
-	for i := range pods.Items {
-		p := &pods.Items[i]
-		if surge.IsDetached(p) || p.DeletionTimestamp != nil {
-			continue
-		}
-		if surge.PodReady(p) {
-			ready++
-		}
-	}
-	return ready >= surge.DesiredReplicas(dep)
 }
 
 // serviceSelectsOnHash reports whether any Service in the namespace that would
 // route to this pod selects on pod-template-hash — in which case removing that
 // label would drop the pod from the Service, so we must not detach.
-func (h *Handler) serviceSelectsOnHash(ctx context.Context, pod *corev1.Pod) bool {
+func (h *Handler) serviceSelectsOnHash(ctx context.Context, pod *corev1.Pod, w *surge.Workload) bool {
 	var svcs corev1.ServiceList
 	if err := h.Client.List(ctx, &svcs, client.InNamespace(pod.Namespace)); err != nil {
 		return false
 	}
 	for i := range svcs.Items {
 		sel := svcs.Items[i].Spec.Selector
-		if len(sel) == 0 {
+		if len(sel) == 0 || w.IgnoredServices[svcs.Items[i].Name] {
 			continue
 		}
-		if surge.SelectorUsesPodTemplateHash(sel) && surge.MatchesLabels(pod.Labels, sel) {
+		if _, onHash := sel[w.HashLabel]; onHash && surge.MatchesLabels(pod.Labels, sel) {
 			return true
 		}
 	}
@@ -154,35 +141,6 @@ func (h *Handler) namespaceEnabled(ctx context.Context, ns string) string {
 		return ""
 	}
 	return n.Labels[surge.AnnotationEnabled]
-}
-
-func (h *Handler) getDeployment(ctx context.Context, ns, name string) *appsv1.Deployment {
-	if name == "" {
-		return nil
-	}
-	dep := &appsv1.Deployment{}
-	if err := h.Client.Get(ctx, types.NamespacedName{Namespace: ns, Name: name}, dep); err != nil {
-		return nil
-	}
-	return dep
-}
-
-// ownerDeployment walks pod -> ReplicaSet -> Deployment. Returns nil for any
-// pod not ultimately owned by a Deployment.
-func (h *Handler) ownerDeployment(ctx context.Context, pod *corev1.Pod) *appsv1.Deployment {
-	rsRef := controllerRef(pod.OwnerReferences)
-	if rsRef == nil || rsRef.Kind != "ReplicaSet" {
-		return nil
-	}
-	rs := &appsv1.ReplicaSet{}
-	if err := h.Client.Get(ctx, types.NamespacedName{Namespace: pod.Namespace, Name: rsRef.Name}, rs); err != nil {
-		return nil
-	}
-	depRef := controllerRef(rs.OwnerReferences)
-	if depRef == nil || depRef.Kind != "Deployment" {
-		return nil
-	}
-	return h.getDeployment(ctx, pod.Namespace, depRef.Name)
 }
 
 func (h *Handler) pvcAccessModes(ctx context.Context, pod *corev1.Pod) map[string][]corev1.PersistentVolumeAccessMode {
@@ -201,15 +159,6 @@ func (h *Handler) pvcAccessModes(ctx context.Context, pod *corev1.Pod) map[strin
 		out[name] = pvc.Spec.AccessModes
 	}
 	return out
-}
-
-func controllerRef(refs []metav1.OwnerReference) *metav1.OwnerReference {
-	for i := range refs {
-		if refs[i].Controller != nil && *refs[i].Controller {
-			return &refs[i]
-		}
-	}
-	return nil
 }
 
 // deny429 denies the eviction with HTTP 429 TooManyRequests so the draining

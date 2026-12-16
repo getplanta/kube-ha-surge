@@ -10,6 +10,25 @@ Pinning to an exact version is recommended.
 
 ## [Unreleased]
 
+### Added
+
+- **Argo Rollouts**: pods owned by a Rollout are covered like Deployment pods. The
+  webhook detaches on `rollouts-pod-template-hash`, skips the Rollout's `canaryService`,
+  and passes evictions through while the Rollout is not `Healthy` or its latest spec has
+  not been observed yet, or when it routes through an Istio `destinationRule`.
+- **`--min-ready-seconds`** (default 20, Helm `minReadySeconds`): the replacement must
+  have been Ready this long before the eviction is allowed, so load balancer health
+  checks see it before the old pod goes.
+- **`webhook.certSource=self`** (`--self-signed-cert`): the operator mints and rotates
+  its serving cert and writes the CA into the webhook config. For GitOps renders,
+  where Helm's `lookup` can't reuse a generated cert and cert-manager isn't installed.
+
+### Fixed
+
+- **Selectors with `matchExpressions`**: only `matchLabels` was read, so an unrelated
+  Ready pod could count as the replacement and the cover was removed too early. The full
+  selector is used now, and a workload without a usable selector is passed through.
+
 ## [0.1.2] — 2026-11-22
 
 ### Fixed

@@ -25,7 +25,7 @@ permissions:
   contents: read
 
 env:
-  REGISTRY: ghcr.io/lhns
+  REGISTRY: ghcr.io/getplanta
   IMAGE: ha-surge                  # PER-REPO: image name
   BINARY: /manager                 # PER-REPO: entrypoint binary inside the image
   CHART_NAME: ha-surge             # PER-REPO: `name` in Chart.yaml
@@ -214,6 +214,16 @@ jobs:
           curl -sSfLo "$RUNNER_TEMP/kubectl" https://dl.k8s.io/release/v1.31.0/bin/linux/amd64/kubectl
           chmod +x "$RUNNER_TEMP/kubectl"
           "$RUNNER_TEMP/kubectl" kustomize config/default > dist/release.yaml
+
+      # Fork-only: a stamped install that runs as is, for GitOps without Helm. No pre-delete hook:
+      # nothing runs `helm uninstall` on it.
+      - name: Render install.yaml
+        env:
+          CHART_VERSION: ${{ steps.v.outputs.chart_version }}
+        run: |
+          set -euo pipefail
+          helm template ha-surge "dist/$CHART_NAME-$CHART_VERSION.tgz" --namespace ha-surge-system \
+            --set webhook.certSource=self --set cleanup.enabled=false > dist/install.yaml
 
       - name: Checksums of the release assets
         run: |

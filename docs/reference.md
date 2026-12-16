@@ -44,8 +44,10 @@ when surging is impossible or wrong — enablement only decides *may we*, never
 | `spec.strategy.type: Recreate` | The owner declared "never two at once"; surging would violate it. (RollingUpdate already tolerates overlap.) |
 | Mounts a `ReadWriteOnce`/single-writer PVC | A cover pod can't co-mount it (Multi-Attach); it would only stall. |
 | Already `replicas >= 2` | Normal replication + PDB already cover disruption. |
-| Owner is not a Deployment | Out of scope (StatefulSet/bare pod/Job). |
-| A Service selects on `pod-template-hash` | Detaching removes that label and would break routing. |
+| Owner is not a Deployment or an Argo Rollout | Out of scope (StatefulSet/bare pod/Job). |
+| Argo Rollout not `Healthy`, or its latest spec not yet observed | A rollout is in progress; its own controller is already replacing pods. |
+| A Service selects on `pod-template-hash` (`rollouts-pod-template-hash` for a Rollout) | Detaching removes that label and would break routing. A Rollout's own `canaryService` is skipped: it only routes canary traffic. |
+| Argo Rollout with `trafficRouting.istio.destinationRule` | Argo puts the hash label in the DestinationRule's subsets; detaching would drop the pod from the stable subset. |
 
 ## Labels & annotations ha-surge sets
 
@@ -58,7 +60,8 @@ don't set them; they're documented so you can select on and reason about them.
 | Key | On | Value | Meaning |
 | --- | --- | --- | --- |
 | `ha-surge.lhns.de/detached` | detached pod label | `"true"` | Marks a pod the operator has detached from its ReplicaSet to cover a drain. The GC controller and the uninstall hook select on this. |
-| `ha-surge.lhns.de/for` | detached pod label | `<deployment>` | Which Deployment the detached pod belongs to (its RS ownerRef is gone once detached, so this remembers it). |
+| `ha-surge.lhns.de/for` | detached pod label | `<deployment>` | Which Deployment or Rollout the detached pod belongs to (its RS ownerRef is gone once detached, so this remembers it). |
+| `ha-surge.lhns.de/kind` | detached pod label | `Rollout` | Set only when the owner is an Argo Rollout; absent means Deployment. |
 | `ha-surge.lhns.de/detached-at` | detached pod annotation | `<RFC3339>` | When the pod was detached, for diagnostics and the fail-open timeout. |
 
 The detached pod deliberately no longer carries the `pod-template-hash` label
@@ -76,11 +79,16 @@ rest match the binary defaults.
 | --- | --- | --- | --- |
 | `--leader-elect` | off | `leaderElection.enabled` | Enable leader election (lease in the release namespace). Both replicas serve admission; only the leader runs the GC controller. |
 | `--default-enabled` | `false` | `defaultEnabled` | Cluster-wide floor of the enabled cascade (bottom level). Also drives the rendered `namespaceSelector`. |
+| `--min-ready-seconds` | `20` | `minReadySeconds` | How long the replacement must have been Ready before the eviction is allowed, so load balancer health checks see it first. |
 | `--max-surge-seconds` | `120` | `maxSurgeSeconds` | Max time the webhook holds an eviction waiting for the ReplicaSet's replacement to become Ready before failing open and allowing it. |
 | `--health-probe-bind-address` | `:8081` | fixed | Health/readiness probe address (`/healthz`, `/readyz`). |
 | `--metrics-bind-address` | `:8080` | fixed | Metrics address. |
 | `--webhook-port` | `9443` | fixed | Port the webhook server binds to (Service target port). |
 | `--webhook-cert-dir` | `/tmp/k8s-webhook-server/serving-certs` | fixed | Directory holding the serving cert (`tls.crt`/`tls.key`); the cert Secret is mounted here read-only. |
+| `--self-signed-cert` | off | `webhook.certSource=self` | Mint and rotate the serving cert in `--cert-secret` and write its CA into `--webhook-config`. The webhook server starts once the cert is mounted; until then evictions fail open. |
+| `--cert-secret` | `ha-surge-webhook-tls` | derived | Secret in `POD_NAMESPACE` the cert is kept in. |
+| `--webhook-config` | `ha-surge` | derived | ValidatingWebhookConfiguration whose `caBundle` is kept current. |
+| `--webhook-service` | `ha-surge-webhook` | derived | Service in `POD_NAMESPACE`; gives the cert's DNS name. |
 | `--version` | — | — | Print version and exit. |
 
 ## Helm values
@@ -96,12 +104,13 @@ rest match the binary defaults.
 | `podDisruptionBudget.maxUnavailable` | `1` | Keeps ≥1 operator replica available during a node drain. |
 | `topologySpreadConstraints` | `hostname`, `maxSkew: 1`, `ScheduleAnyway` | Spread the operator replicas across nodes (soft; set `DoNotSchedule` for a hard guarantee). |
 | `maxSurgeSeconds` | `120` | Wired to `--max-surge-seconds`. |
+| `minReadySeconds` | `20` | Wired to `--min-ready-seconds`. |
 | `defaultEnabled` | `false` | Cluster-wide floor of the enabled cascade; also renders the webhook `namespaceSelector` (ADR 0009). Wired to `--default-enabled`. |
 | `excludeNamespaces` | `[]` | Extra namespaces never touched when `defaultEnabled: true` (`kube-system` + release namespace always excluded). |
 | `serviceAccount.create` | `true` | Create the operator ServiceAccount. |
-| `rbac.create` | `true` | Create the ClusterRole + ClusterRoleBinding. |
+| `rbac.create` | `true` | Create the ClusterRole + ClusterRoleBinding, and the pair `webhook.certSource=self` needs. When false, provide them yourself. |
 | `leaderElection.enabled` | `true` | Enable leader election + its namespaced Role. Required for safe multi-replica HA. |
-| `webhook.certSource` | `cert-manager` | `cert-manager` (Issuer + Certificate + cainjector) or `helm` (self-signed `genCA`/`genSignedCert`, CA injected into `caBundle`). |
+| `webhook.certSource` | `cert-manager` | `cert-manager` (Issuer + Certificate + cainjector) `helm` (self-signed `genCA`/`genSignedCert`, CA injected into `caBundle`), or `self` (empty Secret; the operator mints and rotates the cert and writes `caBundle`, for renders without cluster access such as GitOps). |
 | `webhook.failurePolicy` | `Ignore` | Webhook failure policy. **Keep `Ignore`** — fail-open is mandatory (ADR 0004). |
 | `podSecurityContext` | non-root uid 65532, RuntimeDefault seccomp | Pod security context. |
 | `securityContext` | no-priv-esc, RO rootfs, drop ALL, uid 65532 | Container security context. |
@@ -114,6 +123,18 @@ rest match the binary defaults.
 | `cleanup.enabled` | `true` | Render the pre-delete hook that clears leftover detached cover pods on uninstall. |
 | `cleanup.activeDeadlineSeconds` | `120` | Job-level backstop for the hook. |
 | `cleanup.image.*` | `registry.k8s.io/kubectl:v1.30.0` | Image the hook runs `kubectl delete` from. |
+
+## Switching `certSource` between `helm` and `self`
+
+The two sources create the serving-cert Secret with different types, and Kubernetes
+does not allow changing a Secret's type, so `helm upgrade` fails. Delete the Secret
+right before the upgrade:
+
+```sh
+kubectl -n ha-surge-system delete secret ha-surge-webhook-tls
+```
+
+Evictions fail open until the new certificate is in place.
 
 ## Fixed resource names
 

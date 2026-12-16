@@ -93,11 +93,17 @@ jobs:
         run: helm lint charts/ha-surge
       - name: helm template (each cert source)
         run: |
-          for src in cert-manager helm; do
+          for src in cert-manager helm self; do
             helm template ha-surge charts/ha-surge \
               --namespace ha-surge-system --kube-version 1.31.0 \
               --set webhook.certSource=$src > /dev/null
           done
+      - name: rbac.create=false renders no cluster-wide RBAC
+        run: |
+          set -euo pipefail
+          helm template ha-surge charts/ha-surge --namespace ha-surge-system \
+            --set webhook.certSource=self --set cleanup.enabled=false --set rbac.create=false > "$RUNNER_TEMP/no-rbac.yaml"
+          if grep -E '^kind: ClusterRole' "$RUNNER_TEMP/no-rbac.yaml"; then exit 1; fi
 
   integration:
     runs-on: ubuntu-latest

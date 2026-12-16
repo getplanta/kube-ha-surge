@@ -26,7 +26,7 @@ cleanly. ha-surge can't manufacture single-writer concurrency.
 
 ## StatefulSets are not supported in v1
 
-ha-surge only covers **Deployments**. StatefulSets have stable network
+ha-surge only covers **Deployments** and **Argo Rollouts**. StatefulSets have stable network
 identity, ordered pod names, and per-replica volumes — detaching `web-0` and
 letting a controller spin up another `web-0` that the headless Service and the
 RWO volume both expect to be *the* `web-0` doesn't work. Supporting StatefulSets
@@ -92,6 +92,15 @@ from the ReplicaSet without hiding it from the Service. If a workload's Service
 but possible if someone hand-wrote such a selector), detaching would also drop
 the pod out of the Service and break coverage. ha-surge detects this and
 **passes the eviction straight through un-covered** rather than cause an outage.
+
+The same goes for a Rollout with `trafficRouting.istio.destinationRule`: Argo writes
+the hash label into the DestinationRule's subsets.
+
+## Workloads without a usable selector are passed through
+
+ha-surge finds the replacement through the workload's own `spec.selector`. A Rollout
+that uses `workloadRef` may leave it out; its evictions pass straight through. Set
+`spec.selector` on the Rollout to have it covered.
 
 ## It shortens the gap; it is not replication
 

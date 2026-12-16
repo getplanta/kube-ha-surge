@@ -15,14 +15,8 @@ rules:
   - ""
   resources:
   - namespaces
-  verbs:
-  - get
-  - list
-  - watch
-- apiGroups:
-  - ""
-  resources:
   - persistentvolumeclaims
+  - services
   verbs:
   - get
   - list
@@ -38,18 +32,18 @@ rules:
   - patch
   - watch
 - apiGroups:
-  - ""
+  - apps
   resources:
-  - services
+  - deployments
+  - replicasets
   verbs:
   - get
   - list
   - watch
 - apiGroups:
-  - apps
+  - argoproj.io
   resources:
-  - deployments
-  - replicasets
+  - rollouts
   verbs:
   - get
   - list
